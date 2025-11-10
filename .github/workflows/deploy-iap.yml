@@ -1,0 +1,42 @@
+name: CI/CD Deployment via IAP
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Google Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+      with:
+        service_account_key: ${{ secrets.GCP_SA_KEY }}
+        project_id: ${{ secrets.PROJECT_ID }}
+
+    - name: Deploy all brands
+      run: |
+        BRANDS=("TINECO" "LAIFEN" "MAZUTA" "USMILE" "KANS" "COMPRO" "PMA")
+        for BRAND in "${BRANDS[@]}"; do
+          VAR="DEPLOY_PATH_$BRAND"
+          echo "Deploying $BRAND to path: ${!VAR}"
+          gcloud compute ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.INSTANCE_NAME }} \
+            --zone=${{ secrets.ZONE }} \
+            --tunnel-through-iap \
+            --command="mkdir -p ${!VAR} && rsync -avz --delete ./ ${!VAR}/"
+        done
+
+    - name: Restart OpenLiteSpeed
+      run: |
+        gcloud compute ssh ${{ secrets.DEPLOY_USER }}@${{ secrets.INSTANCE_NAME }} \
+          --zone=${{ secrets.ZONE }} \
+          --tunnel-through-iap \
+          --command="sudo systemctl restart lsws"
+
+    - name: Deployment Success
+      run: echo "✅ Deployment to all brands and phpMyAdmin successful!"
